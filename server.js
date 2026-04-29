@@ -2,61 +2,81 @@ const express = require('express');
 const cors = require('cors');
 
 const app = express();
+
+// ✅ Middleware
 app.use(cors());
 app.use(express.json());
 
-// Test route
+// ✅ Health check (for browser test)
 app.get('/', (req, res) => {
   res.send('Sprint Solar API is running');
 });
 
-// Main calculation route
+// ✅ MAIN CALCULATION ROUTE
 app.post('/calculate', (req, res) => {
-  const { load } = req.body;
+  try {
+    const load = req.body.load;
+    const hours = req.body.hours || 6;
+    const backup = req.body.backup || 5;
+    const voltage = req.body.voltage || 24;
 
-  if (!load) {
-    return res.status(400).json({ error: 'Load is required' });
+    if (!load || isNaN(load)) {
+      return res.status(400).json({ error: 'Valid load is required' });
+    }
+
+    // 🔋 DAILY ENERGY (Wh → kWh)
+    const dailyEnergyWh = load * hours;
+    const dailyEnergyKWh = (dailyEnergyWh / 1000).toFixed(2);
+
+    // 🔌 INVERTER SIZING
+    const inverterSize = load * 1.25;
+
+    let inverter;
+    if (inverterSize <= 1000) inverter = '1kVA';
+    else if (inverterSize <= 2000) inverter = '2kVA';
+    else if (inverterSize <= 3000) inverter = '3kVA';
+    else inverter = '5kVA';
+
+    const inverterRecommendation = 'Hybrid Inverter';
+
+    // 🔋 BATTERY SIZING
+    const batteryAhRequired = (load * backup) / voltage;
+
+    const batteryUnit = 200; // standard battery
+    const batteryCount = Math.ceil(batteryAhRequired / batteryUnit);
+
+    const battery = `${batteryCount} x ${batteryUnit}Ah`;
+    const batteryDetails = `${batteryCount} batteries @ ${voltage}V`;
+
+    // ☀️ PANEL SIZING
+    const panelWatt = 400;
+    const sunHours = 5;
+
+    const panelCount = Math.ceil(
+      dailyEnergyWh / (panelWatt * sunHours)
+    );
+
+    const panels = `${panelCount} x ${panelWatt}W`;
+
+    // ✅ FINAL RESPONSE
+    res.json({
+      load,
+      inverter,
+      inverterRecommendation,
+      battery,
+      batteryDetails,
+      panels,
+      panelCount,
+      dailyEnergy: dailyEnergyKWh,
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Server error' });
   }
-
-  // ⚙️ ASSUMPTIONS (you can later make these user inputs)
-  const hoursPerDay = 6;        // usage hours
-  const backupHours = 5;        // battery backup
-  const systemVoltage = 24;     // volts
-  const panelWatt = 400;        // panel rating
-  const sunHours = 5;           // avg sunlight
-
-  // 🔹 1. Daily Energy
-  const dailyEnergy = load * hoursPerDay; // Wh
-
-  // 🔹 2. Inverter sizing (25% margin)
-  const inverterSize = load * 1.25;
-
-  let inverter;
-  if (inverterSize <= 1000) inverter = '1kVA';
-  else if (inverterSize <= 2000) inverter = '2kVA';
-  else if (inverterSize <= 3000) inverter = '3kVA';
-  else inverter = '5kVA';
-
-  // 🔹 3. Battery sizing (Ah)
-  const batteryAh = (load * backupHours) / systemVoltage;
-
-  // Round to standard sizes
-  const battery = batteryAh <= 100 ? '100Ah'
-    : batteryAh <= 200 ? '200Ah'
-    : batteryAh <= 300 ? '300Ah'
-    : '400Ah+';
-
-  // 🔹 4. Panel calculation
-  const panelCount = Math.ceil(dailyEnergy / (panelWatt * sunHours));
-
-  res.json({
-    load,
-    inverter,
-    battery,
-    panels: panelCount,
-    dailyEnergy: Math.round(dailyEnergy),
-  });
 });
+
+// ✅ START SERVER
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
