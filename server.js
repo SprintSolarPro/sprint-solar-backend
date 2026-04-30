@@ -18,13 +18,12 @@ app.post('/calculate', (req, res) => {
     const load = req.body.load;
     const hours = req.body.hours || 6;
     const backup = req.body.backup || 5;
-    const voltage = req.body.voltage || 24;
 
     if (!load || isNaN(load)) {
       return res.status(400).json({ error: 'Valid load is required' });
     }
 
-    // 🔋 DAILY ENERGY (Wh → kWh)
+    // 🔋 DAILY ENERGY
     const dailyEnergyWh = load * hours;
     const dailyEnergyKWh = (dailyEnergyWh / 1000).toFixed(2);
 
@@ -39,21 +38,32 @@ app.post('/calculate', (req, res) => {
 
     const inverterRecommendation = 'Hybrid Inverter';
 
-    // 🔋 BATTERY SIZING
-    const batteryAhRequired = (load * backup) / voltage;
+    // ⚡ AUTO SYSTEM VOLTAGE
+    let voltage;
+    if (load <= 1000) voltage = 12;
+    else if (load <= 3000) voltage = 24;
+    else voltage = 48;
 
-    const batteryUnit = 200; // standard battery
+    // 🔋 BATTERY (IMPROVED)
+    const depthOfDischarge = 0.7;   // 70%
+    const systemEfficiency = 0.85;  // 85%
+
+    const batteryAhRequired =
+      (load * backup) / (voltage * depthOfDischarge * systemEfficiency);
+
+    const batteryUnit = 200;
     const batteryCount = Math.ceil(batteryAhRequired / batteryUnit);
 
     const battery = `${batteryCount} x ${batteryUnit}Ah`;
     const batteryDetails = `${batteryCount} batteries @ ${voltage}V`;
 
-    // ☀️ PANEL SIZING
+    // ☀️ PANEL (IMPROVED)
     const panelWatt = 400;
     const sunHours = 5;
+    const systemLossFactor = 0.75;
 
     const panelCount = Math.ceil(
-      dailyEnergyWh / (panelWatt * sunHours)
+      dailyEnergyWh / (panelWatt * sunHours * systemLossFactor)
     );
 
     const panels = `${panelCount} x ${panelWatt}W`;
@@ -68,6 +78,7 @@ app.post('/calculate', (req, res) => {
       panels,
       panelCount,
       dailyEnergy: dailyEnergyKWh,
+      systemVoltage: voltage, // NEW
     });
 
   } catch (error) {
@@ -75,7 +86,6 @@ app.post('/calculate', (req, res) => {
     res.status(500).json({ error: 'Server error' });
   }
 });
-
 // ✅ START SERVER
 const PORT = process.env.PORT || 3000;
 
