@@ -68,18 +68,43 @@ app.post('/calculate', (req, res) => {
 
     const panels = `${panelCount} x ${panelWatt}W`;
 
+    // 💰 PRICING (adjust to your market)
+const inverterPrices = {
+  '1kVA': 150000,
+  '2kVA': 250000,
+  '3kVA': 350000,
+  '5kVA': 600000,
+};
+
+const batteryPricePerUnit = 400000; // per 200Ah battery
+const panelPricePerUnit = 150000;   // per 400W panel
+
+const inverterCost = inverterPrices[inverter] || 0;
+const batteryCost = batteryCount * batteryPricePerUnit;
+const panelCost = panelCount * panelPricePerUnit;
+
+const totalCost = inverterCost + batteryCost + panelCost;
+
     // ✅ FINAL RESPONSE
     res.json({
-      load,
-      inverter,
-      inverterRecommendation,
-      battery,
-      batteryDetails,
-      panels,
-      panelCount,
-      dailyEnergy: dailyEnergyKWh,
-      systemVoltage: voltage, // NEW
-    });
+  load,
+  inverter,
+  inverterRecommendation,
+  battery,
+  batteryDetails,
+  panels,
+  panelCount,
+  dailyEnergy: dailyEnergyKWh,
+  systemVoltage: voltage,
+
+  // 💰 NEW PRICING
+  pricing: {
+    inverterCost,
+    batteryCost,
+    panelCost,
+    totalCost,
+  },
+});
 
   } catch (error) {
     console.error(error);
